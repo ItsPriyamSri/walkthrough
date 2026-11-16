@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Owner-only with type/size caps on known free-text fields.
+    match /users/{uid}/{document=**} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.size() < 64
+        && shortString('name', 200)
+        && shortString('purpose', 64)
+        && shortString('status', 32)
+        && shortString('photoFile', 256)
+        && shortString('appraiserNote', 2000)
+        && shortString('modelName', 128)
+        && shortString('path', 32)
+        && shortString('roomId', 128)
+        && shortString('generatedAt', 64)
+        && (!('order' in request.resource.data) || request.resource.data['order'] is number);
+    }
+
+    // Field optional: pass when absent, else string within cap.
+    function shortString(field, maxLen) {
+      return !(field in request.resource.data)
+        || (request.resource.data[field] is string
+            && request.resource.data[field].size() <= maxLen);
+    }
+
+    // Deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

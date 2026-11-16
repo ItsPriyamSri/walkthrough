@@ -1,0 +1,27 @@
+# Secrets & local config
+app/google-services.json
+local.properties
+local-secrets.txt
+*.keystore
+*.jks
+.idea/
+
+# Build
+.gradle/
+build/
+**/build/
+.cxx/
+out/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local tooling caches
+node_modules/
+.kotlin/
