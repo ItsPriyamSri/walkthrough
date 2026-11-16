@@ -47,6 +47,7 @@ fun EndOfVisitScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = { Text("End of visit") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
             )

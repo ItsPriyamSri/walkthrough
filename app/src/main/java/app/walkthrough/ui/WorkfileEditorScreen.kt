@@ -78,6 +78,7 @@ fun WorkfileEditorScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = { Text("Workfile") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
             )
