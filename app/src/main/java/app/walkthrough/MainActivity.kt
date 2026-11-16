@@ -38,7 +38,12 @@ class MainActivity : ComponentActivity() {
             WalkthroughTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val navController = rememberNavController()
-                    NavHost(navController = navController, startDestination = "signin") {
+                    val start = if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+                        "assignments"
+                    } else {
+                        "signin"
+                    }
+                    NavHost(navController = navController, startDestination = start) {
                         composable("signin") {
                             SignInScreen(
                                 onSignedIn = {
@@ -53,6 +58,9 @@ class MainActivity : ComponentActivity() {
                                 repo = app.repo,
                                 onOpen = { aid -> navController.navigate("rooms/$aid") },
                                 onNew = { navController.navigate("newAssignment") },
+                                onSignOut = {
+                                    navController.navigate("signin") { popUpTo(0) { inclusive = true } }
+                                },
                             )
                         }
                         composable("newAssignment") {

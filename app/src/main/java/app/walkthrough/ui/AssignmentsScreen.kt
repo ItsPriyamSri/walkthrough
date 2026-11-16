@@ -45,6 +45,7 @@ fun AssignmentsScreen(
     repo: Repo,
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
+    onSignOut: () -> Unit,
 ) {
     val assignments by repo.observeAssignments().collectAsState(initial = null)
 
@@ -55,6 +56,12 @@ fun AssignmentsScreen(
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
+                actions = {
+                    TextButton(onClick = {
+                        com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                        onSignOut()
+                    }) { Text("Sign out") }
+                },
             )
         },
         floatingActionButton = {
