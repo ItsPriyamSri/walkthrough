@@ -107,7 +107,7 @@ class CardDescriber {
         } catch (e: QuotaExceededException) {
             throw e
         } catch (e: Exception) {
-            Log.w(log, "generateObject failed (${e.javaClass.simpleName}), falling back to text decode")
+            Log.w(log, "generateObject failed (${e.javaClass.simpleName}: ${e.message?.take(300)}), falling back to text decode")
             // Fallback: plain generateContent, scrub value keys, decode with unknown keys ignored.
             val textResponse = model.generateContent(content)
             val rawText = textResponse.text
@@ -128,7 +128,7 @@ class CardDescriber {
 
     private fun failure(e: Throwable): DescribeResult {
         // Log class and message only — never the prompt, image, or card text.
-        Log.w(log, "describe failed: ${e.javaClass.simpleName}")
+        Log.w(log, "describe failed: ${e.javaClass.simpleName}: ${e.message?.take(300)}")
         return DescribeResult.Failure(e.javaClass.simpleName, e.message?.take(200).orEmpty())
     }
 }
