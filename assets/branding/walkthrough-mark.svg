@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="216" viewBox="0 0 216 216" fill="none" role="img" aria-labelledby="title description">
+  <title id="title">Walkthrough symbol</title>
+  <desc id="description">An open cobalt doorway with a curved walking path and a golden waypoint.</desc>
+  <rect id="background" width="216" height="216" fill="#FFFFFF"/>
+  <g id="symbol" transform="translate(12 0)">
+    <path id="doorway" d="M60 124V68C60 54.745 70.745 44 84 44H120C133.255 44 144 54.745 144 68V156" stroke="#3557D6" stroke-width="14" stroke-linecap="round"/>
+    <path id="walk" d="M44 164H76C90.359 164 102 152.359 102 138V112" stroke="#3557D6" stroke-width="14" stroke-linecap="round"/>
+    <circle id="waypoint" cx="102" cy="84" r="10" fill="#D99A24"/>
+  </g>
+</svg>

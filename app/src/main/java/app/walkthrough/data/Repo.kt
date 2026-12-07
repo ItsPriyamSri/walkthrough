@@ -9,7 +9,6 @@ import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
 /**
@@ -19,6 +18,16 @@ import java.util.UUID
 class Repo {
 
     private val db = FirebaseFirestore.getInstance()
+
+    // Firestore applies writes to the local cache at once; awaiting the server ack
+    // would hang every save while offline (field use). Fire, and log failures.
+    private fun com.google.android.gms.tasks.Task<Void>.logFailure() {
+        addOnFailureListener { e -> android.util.Log.w("Walkthrough/Repo", "write failed: ${e.javaClass.simpleName}") }
+    }
+
+    private fun logListen(e: Exception?) {
+        if (e != null) android.util.Log.w("Walkthrough/Repo", "listen failed: ${e.javaClass.simpleName}")
+    }
 
     private fun uid(): String =
         com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
@@ -36,6 +45,7 @@ class Repo {
         val reg: ListenerRegistration = assignments()
             .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .addSnapshotListener { snap, err ->
+                logListen(err)
                 if (snap != null) {
                     trySend(snap.documents.map { it.toAssignment() })
                 }
@@ -52,16 +62,17 @@ class Repo {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "status" to "walking",
             )
-        ).await()
+        ).logFailure()
         return id
     }
 
     suspend fun setAssignmentStatus(aid: String, status: String) {
-        assignments().document(aid).set(mapOf("status" to status), SetOptions.merge()).await()
+        assignments().document(aid).set(mapOf("status" to status), SetOptions.merge()).logFailure()
     }
 
     fun observeAssignment(aid: String): Flow<Assignment?> = callbackFlow {
-        val reg = assignments().document(aid).addSnapshotListener { snap, _ ->
+        val reg = assignments().document(aid).addSnapshotListener { snap, err ->
+            logListen(err)
             trySend(if (snap != null && snap.exists()) snap.toAssignment() else null)
         }
         awaitClose { reg.remove() }
@@ -71,7 +82,8 @@ class Repo {
 
     fun observeRooms(aid: String): Flow<List<RoomInfo>> = callbackFlow {
         val reg = rooms(aid).orderBy("order")
-            .addSnapshotListener { snap, _ ->
+            .addSnapshotListener { snap, err ->
+            logListen(err)
                 if (snap != null) trySend(snap.documents.map { it.toRoom(aid) })
             }
         awaitClose { reg.remove() }
@@ -85,16 +97,15 @@ class Repo {
                 "order" to order,
                 "createdAt" to FieldValue.serverTimestamp(),
             )
-        ).await()
+        ).logFailure()
         return id
     }
 
     // --- cards ---
 
-    fun observeCards(aid: String, roomId: String? = null): Flow<List<CardItem>> = callbackFlow {
-        var q: com.google.firebase.firestore.Query = cards(aid)
-        if (roomId != null) q = q.whereEqualTo("roomId", roomId)
-        val reg = q.addSnapshotListener { snap, _ ->
+    fun observeCards(aid: String): Flow<List<CardItem>> = callbackFlow {
+        val reg = cards(aid).addSnapshotListener { snap, err ->
+            logListen(err)
             if (snap != null) trySend(snap.documents.map { it.toCard(aid) })
         }
         awaitClose { reg.remove() }
@@ -116,12 +127,12 @@ class Repo {
                 "appraiserNote" to appraiserNote.trim(),
                 "describeFailed" to false,
             )
-        ).await()
+        ).logFailure()
         return id
     }
 
     suspend fun updateCardNote(aid: String, cid: String, note: String) {
-        cards(aid).document(cid).set(mapOf("appraiserNote" to note.trim()), SetOptions.merge()).await()
+        cards(aid).document(cid).set(mapOf("appraiserNote" to note.trim()), SetOptions.merge()).logFailure()
     }
 
     suspend fun saveSuggestion(
@@ -139,51 +150,54 @@ class Repo {
                 "describeFailed" to false,
             ),
             SetOptions.merge(),
-        ).await()
+        ).logFailure()
     }
 
     suspend fun markDescribeFailed(aid: String, cid: String) {
-        cards(aid).document(cid).set(mapOf("describeFailed" to true), SetOptions.merge()).await()
+        cards(aid).document(cid).set(mapOf("describeFailed" to true), SetOptions.merge()).logFailure()
     }
 
     suspend fun keepCard(aid: String, cid: String, kept: CardSuggestion) {
         cards(aid).document(cid).set(
             mapOf("kept" to cardSuggestionToMap(kept)),
             SetOptions.merge(),
-        ).await()
+        ).logFailure()
     }
 
     suspend fun unkeepCard(aid: String, cid: String) {
         cards(aid).document(cid).set(
             mapOf("kept" to FieldValue.delete()),
             SetOptions.merge(),
-        ).await()
+        ).logFailure()
     }
 
     suspend fun addDetailFile(aid: String, cid: String, fileName: String) {
         cards(aid).document(cid).set(
             mapOf("detailFiles" to FieldValue.arrayUnion(fileName)),
             SetOptions.merge(),
-        ).await()
+        ).logFailure()
     }
 
     // --- workfile ---
 
-    suspend fun saveWorkfile(aid: String, draft: WorkfileDraft, edited: Boolean) {
-        workfile(aid).set(
-            mapOf(
-                "generatedAt" to java.time.Instant.now().toString(),
-                "roomParagraphs" to draft.rooms.associate { it.roomId to it.paragraph },
-                "itemDescriptions" to draft.rooms.flatMap { it.items }.associate { it.cardId to it.description },
-                "missingFacts" to draft.missingFacts,
-                "edited" to edited,
-            ),
-            SetOptions.merge(),
-        ).await()
+    suspend fun saveWorkfile(
+        aid: String, draft: WorkfileDraft, edited: Boolean, path: String? = null, modelName: String? = null,
+    ) {
+        val fields = mutableMapOf<String, Any>(
+            "generatedAt" to java.time.Instant.now().toString(),
+            "roomParagraphs" to draft.rooms.associate { it.roomId to it.paragraph },
+            "itemDescriptions" to draft.rooms.flatMap { it.items }.associate { it.cardId to it.description },
+            "missingFacts" to draft.missingFacts,
+            "edited" to edited,
+        )
+        path?.let { fields["path"] = it }
+        modelName?.let { fields["modelName"] = it }
+        workfile(aid).set(fields, SetOptions.mergeFields(fields.keys.toList())).logFailure()
     }
 
     fun observeWorkfile(aid: String): Flow<WorkfileDoc?> = callbackFlow {
-        val reg = workfile(aid).addSnapshotListener { snap, _ ->
+        val reg = workfile(aid).addSnapshotListener { snap, err ->
+            logListen(err)
             if (snap != null && snap.exists()) {
                 trySend(
                     WorkfileDoc(
@@ -192,6 +206,8 @@ class Repo {
                         itemDescriptions = (snap.get("itemDescriptions") as? Map<String, String>).orEmpty(),
                         missingFacts = (snap.get("missingFacts") as? List<String>).orEmpty(),
                         edited = snap.getBoolean("edited") ?: false,
+                        path = snap.getString("path"),
+                        modelName = snap.getString("modelName"),
                     )
                 )
             } else {
@@ -207,7 +223,7 @@ class Repo {
         id = id,
         name = getString("name").orEmpty(),
         purpose = getString("purpose").orEmpty(),
-        createdAt = (getTimestamp("createdAt")?.toDate()?.time ?: 0L),
+        createdAt = (getTimestamp("createdAt", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L),
         status = getString("status").orEmpty(),
     )
 
@@ -216,14 +232,14 @@ class Repo {
         assignmentId = aid,
         name = getString("name").orEmpty(),
         order = (getLong("order") ?: 0L).toInt(),
-        createdAt = (getTimestamp("createdAt")?.toDate()?.time ?: 0L),
+        createdAt = (getTimestamp("createdAt", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L),
     )
 
     private fun com.google.firebase.firestore.DocumentSnapshot.toCard(aid: String) = CardItem(
         id = id,
         assignmentId = aid,
         roomId = getString("roomId").orEmpty(),
-        createdAt = (getTimestamp("createdAt")?.toDate()?.time ?: 0L),
+        createdAt = (getTimestamp("createdAt", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L),
         photoFile = getString("photoFile").orEmpty(),
         detailFiles = (get("detailFiles") as? List<String>).orEmpty(),
         appraiserNote = getString("appraiserNote").orEmpty(),

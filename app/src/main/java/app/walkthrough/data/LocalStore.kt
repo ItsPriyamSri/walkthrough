@@ -5,10 +5,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import java.io.File
 
 private val Context.dataStore by preferencesDataStore(name = "walkthrough_local")
@@ -36,17 +34,6 @@ class LocalStore(private val context: Context) {
     private fun nameKey(aid: String) = stringPreferencesKey("client_name_$aid")
     private fun addressKey(aid: String) = stringPreferencesKey("client_address_$aid")
 
-    val clientInfo: Flow<Map<String, Pair<String, String>>> = context.dataStore.data
-        .catch { emit(emptyPreferences()) }
-        .map { prefs ->
-            prefs.asMap().entries
-                .filter { it.key.name.startsWith("client_name_") }
-                .associate { (k, _) ->
-                    val aid = k.name.removePrefix("client_name_")
-                    aid to (prefs[nameKey(aid)].orEmpty() to prefs[addressKey(aid)].orEmpty())
-                }
-        }
-
     suspend fun clientName(aid: String): String =
         context.dataStore.data.catch { emit(emptyPreferences()) }.first()[nameKey(aid)].orEmpty()
 
@@ -62,12 +49,12 @@ class LocalStore(private val context: Context) {
 
     // --- per-visit disclosure flag (once per assignment) ---
 
-    private fun disclosureKey(aid: String) = stringPreferencesKey("disclosure_shown_$aid")
+    private fun disclosureKey(aid: String) = stringPreferencesKey("cloud_photo_consent_v2_$aid")
 
-    suspend fun disclosureShown(aid: String): Boolean =
-        context.dataStore.data.catch { emit(emptyPreferences()) }.first()[disclosureKey(aid)] == "1"
+    suspend fun disclosureShown(aid: String, provider: String): Boolean =
+        context.dataStore.data.catch { emit(emptyPreferences()) }.first()[disclosureKey(aid)] == provider
 
-    suspend fun markDisclosureShown(aid: String) {
-        context.dataStore.edit { it[disclosureKey(aid)] = "1" }
+    suspend fun markDisclosureShown(aid: String, provider: String) {
+        context.dataStore.edit { it[disclosureKey(aid)] = provider }
     }
 }

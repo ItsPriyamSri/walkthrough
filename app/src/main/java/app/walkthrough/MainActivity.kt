@@ -3,6 +3,7 @@ package app.walkthrough
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -11,32 +12,26 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import app.walkthrough.ai.CloudConfig
+import app.walkthrough.ui.ModelSettingsScreen
 import app.walkthrough.ui.AssignmentsScreen
 import app.walkthrough.ui.CardEditorScreen
 import app.walkthrough.ui.EndOfVisitScreen
 import app.walkthrough.ui.NewAssignmentScreen
-import app.walkthrough.ui.RoomsScreen
-import app.walkthrough.ui.RoomGridScreen
+import app.walkthrough.ui.WalkScreen
 import app.walkthrough.ui.SignInScreen
 import app.walkthrough.ui.WalkthroughTheme
 import app.walkthrough.ui.WorkfileEditorScreen
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Headers are box green in both themes, so status-bar icons are always light.
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        appScope.launch { CloudConfig.fetchAndActivate() }
         val app = application as WalkthroughApp
         setContent {
             WalkthroughTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
                     val navController = rememberNavController()
                     val start = if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
                         "assignments"
@@ -56,19 +51,23 @@ class MainActivity : ComponentActivity() {
                         composable("assignments") {
                             AssignmentsScreen(
                                 repo = app.repo,
-                                onOpen = { aid -> navController.navigate("rooms/$aid") },
+                                onOpen = { aid -> navController.navigate("walk/$aid") },
                                 onNew = { navController.navigate("newAssignment") },
+                                onAiSettings = { navController.navigate("aiSettings") },
                                 onSignOut = {
                                     navController.navigate("signin") { popUpTo(0) { inclusive = true } }
                                 },
                             )
+                        }
+                        composable("aiSettings") {
+                            ModelSettingsScreen(store = app.modelStore, onBack = { navController.popBackStack() })
                         }
                         composable("newAssignment") {
                             NewAssignmentScreen(
                                 repo = app.repo,
                                 localStore = app.localStore,
                                 onCreated = { aid ->
-                                    navController.navigate("rooms/$aid") {
+                                    navController.navigate("walk/$aid") {
                                         popUpTo("assignments")
                                     }
                                 },
@@ -76,33 +75,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable(
-                            "rooms/{aid}",
+                            "walk/{aid}",
                             arguments = listOf(navArgument("aid") { type = NavType.StringType }),
                         ) { backStackEntry ->
                             val aid = backStackEntry.arguments?.getString("aid").orEmpty()
-                            RoomsScreen(
-                                repo = app.repo,
-                                aid = aid,
-                                onOpenRoom = { rid -> navController.navigate("room/$aid/$rid") },
-                                onEndVisit = { navController.navigate("endOfVisit/$aid") },
-                                onBack = { navController.popBackStack() },
-                            )
-                        }
-                        composable(
-                            "room/{aid}/{rid}",
-                            arguments = listOf(
-                                navArgument("aid") { type = NavType.StringType },
-                                navArgument("rid") { type = NavType.StringType },
-                            ),
-                        ) { backStackEntry ->
-                            val aid = backStackEntry.arguments?.getString("aid").orEmpty()
-                            val rid = backStackEntry.arguments?.getString("rid").orEmpty()
-                            RoomGridScreen(
+                            WalkScreen(
                                 repo = app.repo,
                                 localStore = app.localStore,
                                 aid = aid,
-                                rid = rid,
                                 onOpenCard = { cid -> navController.navigate("card/$aid/$cid") },
+                                onEndVisit = { navController.navigate("endOfVisit/$aid") },
                                 onBack = { navController.popBackStack() },
                             )
                         }
@@ -120,6 +102,8 @@ class MainActivity : ComponentActivity() {
                                 localStore = app.localStore,
                                 aid = aid,
                                 cid = cid,
+                                router = app.modelRouter,
+                                onAiSettings = { navController.navigate("aiSettings") },
                                 onBack = { navController.popBackStack() },
                             )
                         }
@@ -130,6 +114,7 @@ class MainActivity : ComponentActivity() {
                             val aid = backStackEntry.arguments?.getString("aid").orEmpty()
                             EndOfVisitScreen(
                                 repo = app.repo,
+                                router = app.modelRouter,
                                 aid = aid,
                                 onDone = { navController.navigate("workfile/$aid") },
                                 onBack = { navController.popBackStack() },

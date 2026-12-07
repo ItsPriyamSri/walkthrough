@@ -1,6 +1,13 @@
 package app.walkthrough
 
 import app.walkthrough.ai.Prompts
+import app.walkthrough.ai.LlamaEngine
+import app.walkthrough.ai.WorkfileDraft
+import app.walkthrough.ai.RoomDraft
+import app.walkthrough.ai.ItemDraft
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,6 +48,33 @@ class PromptsTest {
         assertFalse(prompt.contains("Harpers Ferry"))
         assertTrue(prompt.contains("walnut side chair"))
         assertTrue(prompt.contains("about 30 in. tall"))
+    }
+
+    @Test fun workfileInputIsGroundedJsonWithEscapedUserText() {
+        val note = "A \"quoted\" mark\nSecond line"
+        val prompt = Prompts.workfilePrompt("Inventory",
+            listOf(Prompts.RoomPrompt("r", "Study")),
+            listOf(Prompts.CardPrompt("c", "r", "Chair", "Wood", null, "Scratched", note)))
+        val input = Json.decodeFromString<WorkfileDraft>(prompt.trim().lines().last())
+        assertEquals("r", input.rooms.single().roomId)
+        assertEquals("c", input.rooms.single().items.single().cardId)
+        assertTrue(input.rooms.single().items.single().description.contains(note))
+        assertTrue(input.rooms.single().items.single().description.contains("Scratched"))
+    }
+
+    @Test fun workfileGrammarFixesGroupsAndEscapesIds() {
+        val id = "room\"\\\n雪"
+        val grammar = LlamaEngine.workfileGrammar(WorkfileDraft(listOf(
+            RoomDraft(id, "", listOf(ItemDraft("first", ""), ItemDraft("second", ""))),
+            RoomDraft("empty", ""),
+        )))
+        val roomPrefix = "{\"roomId\":${Json.encodeToString(id)},\"paragraph\":"
+        assertTrue(grammar.contains(Json.encodeToString(roomPrefix)))
+        assertTrue(grammar.contains("item0-0"))
+        assertTrue(grammar.contains("item0-1"))
+        assertFalse(grammar.contains("item1-0"))
+        assertEquals(6, grammar.lines().count { it.contains("::=") })
+        assertFalse(LlamaEngine.workfileGrammar(WorkfileDraft()).contains("room0"))
     }
 
     @Test

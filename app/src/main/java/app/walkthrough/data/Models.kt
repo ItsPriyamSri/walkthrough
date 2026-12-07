@@ -39,4 +39,6 @@ data class WorkfileDoc(
     val itemDescriptions: Map<String, String> = emptyMap(),
     val missingFacts: List<String> = emptyList(),
     val edited: Boolean = false,
+    val path: String? = null,
+    val modelName: String? = null,
 )

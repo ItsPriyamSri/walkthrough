@@ -1,41 +1,24 @@
 package app.walkthrough.ai
 
-import com.google.firebase.remoteconfig.FirebaseRemoteConfig
-import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
-import kotlinx.coroutines.tasks.await
+import app.walkthrough.BuildConfig
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Compiled-in default; Remote Config `cloud_model_name` overrides at runtime. */
-const val DEFAULT_CLOUD_MODEL = "gemini-3.8-flash"
-
-/**
- * Cloud model choice (logged in docs/BUILD_LOG.md):
- *  - gemini-3.8-flash: stable, TEXT+IMAGE input, structured JSON output,
- *    free tier ("Free of charge") per https://ai.google.dev/gemini-api/docs/pricing,
- *    "Used to improve our products: Yes" (unpaid tier) — hence the in-app disclosure.
- */
 object CloudConfig {
+    val enabled: Boolean get() = BuildConfig.AI_CLOUD_ENABLED
+    val consentId: String get() = "${BuildConfig.AI_BASE_URL}|${BuildConfig.AI_MODEL}"
+    val destination: String get() = BuildConfig.AI_BASE_URL.toHttpUrlOrNull()?.host ?: "configured AI provider"
 
-    fun remoteConfig(): FirebaseRemoteConfig {
-        val config = FirebaseRemoteConfig.getInstance()
-        config.setConfigSettingsAsync(
-            FirebaseRemoteConfigSettings.Builder()
-                .setMinimumFetchIntervalInSeconds(3600)
-                .build()
-        )
-        config.setDefaultsAsync(mapOf("cloud_model_name" to DEFAULT_CLOUD_MODEL))
-        return config
-    }
+    fun backend(): ModelBackend? = if (enabled) OpenAiBackend(
+        baseUrl = BuildConfig.AI_BASE_URL,
+        modelName = BuildConfig.AI_MODEL,
+        apiKey = BuildConfig.AI_API_KEY,
+        responseFormat = BuildConfig.AI_RESPONSE_FORMAT,
+        tokenParameter = BuildConfig.AI_TOKEN_PARAMETER,
+    ) else null
 
-    /** Fetch + activate. Safe to call at app start; failure keeps compiled default. */
-    suspend fun fetchAndActivate() {
-        try {
-            remoteConfig().fetchAndActivate().await()
-        } catch (e: Exception) {
-            // Keep compiled-in default. Log class only.
-            android.util.Log.w("Walkthrough", "Remote Config fetch failed: ${e.javaClass.simpleName}")
-        }
-    }
-
-    suspend fun cloudModelName(): String =
-        remoteConfig().getString("cloud_model_name").ifBlank { DEFAULT_CLOUD_MODEL }
+    fun disclosure(photo: Boolean): String =
+        "Send ${if (photo) "this photo and note" else "kept text and room names"} to $destination (${BuildConfig.AI_MODEL})?\n\n" +
+            "Local AI couldn't finish. Client identity fields stay here.${if (photo) "" else " No photos are sent."}\n\n" +
+            "Your provider may retain or review uploads. Unpaid Gemini may use them for training. " +
+            "Only send data allowed by your consent and provider terms."
 }

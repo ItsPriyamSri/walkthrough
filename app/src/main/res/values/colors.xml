@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="walkthrough_background">#F5F3EC</color>
-    <color name="walkthrough_green">#3F6212</color>
-    <color name="walkthrough_lime">#84CC16</color>
+    <color name="walkthrough_background">#F9F8FF</color>
+    <color name="walkthrough_ink">#15171A</color>
 </resources>

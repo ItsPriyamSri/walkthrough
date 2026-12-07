@@ -1,6 +1,5 @@
 package app.walkthrough.pdf
 
-import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -46,12 +45,12 @@ object PdfBuilder {
         var canvas = page.canvas
         var y = MARGIN + 8f
 
-        val h1 = Paint().apply { isAntiAlias = true; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); textSize = 20f; color = 0xFF2E3B1E.toInt() }
-        val h2 = Paint().apply { isAntiAlias = true; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); textSize = 13f; color = 0xFF3F6212.toInt() }
-        val body = Paint().apply { isAntiAlias = true; textSize = 10.5f; color = 0xFF1F2937.toInt() }
+        val h1 = Paint().apply { isAntiAlias = true; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); textSize = 20f; color = 0xFF15171A.toInt() }
+        val h2 = Paint().apply { isAntiAlias = true; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); textSize = 13f; color = 0xFF15171A.toInt() }
+        val body = Paint().apply { isAntiAlias = true; textSize = 10.5f; color = 0xFF15171A.toInt() }
 
         fun footer(p: PdfDocument.Page, pageNumber: Int) {
-            val f = Paint().apply { isAntiAlias = true; textSize = 8f; color = 0xFF6B7280.toInt() }
+            val f = Paint().apply { isAntiAlias = true; textSize = 8f; color = 0xFF5B6166.toInt() }
             p.canvas.drawText(
                 "Descriptions only. No values stated.   •   Page $pageNumber",
                 MARGIN, PAGE_H - 20f, f,
@@ -81,7 +80,7 @@ object PdfBuilder {
             }
         }
         y += 8f
-        canvas.drawLine(MARGIN, y, PAGE_W - MARGIN, y, Paint().apply { color = 0xFFD8D5C7.toInt(); strokeWidth = 1f })
+        canvas.drawLine(MARGIN, y, PAGE_W - MARGIN, y, Paint().apply { color = 0xFFC6C9C2.toInt(); strokeWidth = 1f })
         y += 18f
 
         // --- rooms ---
@@ -96,13 +95,13 @@ object PdfBuilder {
                 y += 8f
             }
             for (item in room.items) {
-                newPageIfNeeded(120f)
-                // thumbnails row
+                newPageIfNeeded(200f)
+                // photo row: primary large enough to read, details beside it
                 var x = MARGIN
                 var thumbBottom = y
                 for (file in item.photoFiles.take(3)) {
-                    val bmp = BitmapUtil.loadThumbnail(file, 256) ?: continue
-                    val size = 96f
+                    val bmp = BitmapUtil.loadThumbnail(file, 900) ?: continue
+                    val size = if (x == MARGIN) 168f else 96f
                     val scale = minOf(size / bmp.width, size / bmp.height)
                     val w = bmp.width * scale
                     val h = bmp.height * scale
@@ -123,7 +122,7 @@ object PdfBuilder {
         // --- missing facts appendix ---
         newPageIfNeeded(120f)
         y += 4f
-        canvas.drawLine(MARGIN, y, PAGE_W - MARGIN, y, Paint().apply { color = 0xFFD8D5C7.toInt(); strokeWidth = 1f })
+        canvas.drawLine(MARGIN, y, PAGE_W - MARGIN, y, Paint().apply { color = 0xFFC6C9C2.toInt(); strokeWidth = 1f })
         y += 18f
         canvas.drawText("Facts still missing", MARGIN, y, h2); y += 16f
         if (input.missingFacts.isEmpty()) {

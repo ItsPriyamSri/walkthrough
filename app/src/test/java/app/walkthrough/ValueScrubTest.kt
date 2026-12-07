@@ -4,20 +4,10 @@ import app.walkthrough.ai.CardSuggestion
 import app.walkthrough.ai.ValueScrub
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ValueScrubTest {
-
-    @Test
-    fun `json key price is dropped`() {
-        val raw = """{"objectName":"Chair","price":"$400","condition":"Good"}"""
-        val scrubbed = ValueScrub.scrubJsonText(raw)
-        assertFalse("price key must be dropped: $scrubbed", scrubbed.contains("price"))
-        assertFalse(scrubbed.contains("$400"))
-        assertTrue(scrubbed.contains("Chair"))
-    }
 
     @Test
     fun `value clause is removed from condition`() {
@@ -72,19 +62,15 @@ class ValueScrubTest {
     }
 
     @Test
-    fun `nested json value keys are dropped`() {
-        val raw = """{"rooms":[{"roomId":"r1","paragraph":"Fine. Estimated value €800.","items":[{"cardId":"c1","description":"Chair","price":99}]}],"total_value":10000}"""
-        val scrubbed = ValueScrub.scrubJsonText(raw)
-        assertFalse(scrubbed.contains("price"))
-        assertFalse(scrubbed.contains("99"))
-        assertFalse(scrubbed.contains("total_value"))
-        assertFalse(scrubbed.contains("€800"))
-        assertTrue(scrubbed.contains("Chair"))
-    }
-
-    @Test
     fun `ordinary numbers that are not value phrases survive`() {
         assertEquals("Lot 12, oak frame", ValueScrub.clean("Lot 12, oak frame"))
         assertEquals("12 in. tall, 8 in. wide", ValueScrub.clean("12 in. tall, 8 in. wide"))
+    }
+
+    @Test
+    fun `weights and appraiser mentions are not value content`() {
+        assertEquals("Weighs about 12 pounds", ValueScrub.clean("Weighs about 12 pounds"))
+        assertEquals("Chip noted by appraiser on rim", ValueScrub.clean("Chip noted by appraiser on rim"))
+        assertFalse(ValueScrub.clean("Approx. £40 at auction").orEmpty().contains("40"))
     }
 }

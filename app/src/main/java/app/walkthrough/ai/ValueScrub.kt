@@ -1,45 +1,17 @@
 package app.walkthrough.ai
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-
-/**
- * Strips value/price content from any model string before storage.
- *
- * Two layers:
- *  1. [clean] — removes clauses/sentences that carry currency amounts or
- *     valuation phrases. Ordinary measurements ("12 in. tall") survive.
- *  2. [scrubJsonText] — recursively drops JSON object keys whose names look
- *     like value fields (price/cost/value/estimate/appraisal/…). Used when the
- *     model JSON has unexpected keys (e.g. a "price" key) and we re-decode with
- *     ignoreUnknownKeys.
- */
 object ValueScrub {
-
-    private val json = Json { ignoreUnknownKeys = true }
-
-    // Keys that must never survive, however they are cased.
-    private val valueKey = Regex(
-        """(?i)^([a-z0-9]*[_.])?(price|prices|cost|costs|value|values|valuation|estimate|estimates|""" +
-            """apprais\w*|worth|amount|amounts|msrp|retail|wholesale|""" +
-            """sale_?price|ask(ing)?_?price|market_?value|insurance_?value|insured|""" +
-            """fair_?market|guide_?price|hammer_?price|low_?estimate|high_?estimate|fees?)$"""
-    )
 
     // Currency amounts: $1,200  €99  £10.50  ₹500  ¥1000  USD 100  100 dollars
     private val currencyAmount = Regex(
-        """([$€£₹¥]\s?\d[\d,]*(\.\d+)?|\d[\d,]*(\.\d+)?\s?(USD|EUR|GBP|INR|JPY|CAD|AUD|dollars?|euros?|pounds?|rupees?|yen))""",
+        """([$€£₹¥]\s?\d[\d,]*(\.\d+)?|\d[\d,]*(\.\d+)?\s?(USD|EUR|GBP|INR|JPY|CAD|AUD|dollars?|euros?|rupees?|yen))""",
         RegexOption.IGNORE_CASE
     )
 
     // Valuation / price phrases. Note: plain "estimate" included by design —
     // an appraisal workfile must never carry one.
     private val valuePhrase = Regex(
-        """\b(worth|valued\s+(at|around|about|near|roughly)|valuation|apprais\w*|""" +
+        """\b(worth|valued\s+(at|around|about|near|roughly)|valuation|appraised\s+(at|for)|appraisal\s+(value|amount|figure)|""" +
             """estimat\w*|market\s+value|fair\s+market|replacement\s+cost|retail\s+value|""" +
             """purchase\s+price|sale\s+price|asking\s+price|price|msrp|insurable\s+value|""" +
             """investment\s+grade)\b""",
@@ -104,28 +76,4 @@ object ValueScrub {
             },
             missingFacts = d.missingFacts.mapNotNull { clean(it) }.filter { it.isNotBlank() },
         )
-
-    /** Drop value-like keys from every object in a JSON tree; scrub string leaves. */
-    fun scrubJson(element: JsonElement): JsonElement = when (element) {
-        is JsonObject -> JsonObject(
-            element.entries
-                .filter { (k, _) -> !valueKey.matches(k) }
-                .associate { (k, v) -> k to scrubJson(v) }
-        )
-        is JsonArray -> JsonArray(element.map { scrubJson(it) })
-        is JsonPrimitive -> if (element.isString) {
-            JsonPrimitive(clean(element.content) ?: "")
-        } else {
-            element
-        }
-        is JsonNull -> JsonNull
-    }
-
-    /** Re-decode-friendly: parse, scrub keys & strings, return JSON text. */
-    fun scrubJsonText(raw: String): String = try {
-        scrubJson(json.parseToJsonElement(raw)).toString()
-    } catch (e: Exception) {
-        // Not valid JSON — clean it as plain text instead of passing it through raw.
-        clean(raw) ?: ""
-    }
 }
